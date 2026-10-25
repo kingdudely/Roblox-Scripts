@@ -1,11 +1,11 @@
-local Players = game:GetService("Players")
-local StarterGui = game:GetService("StarterGui")
-local RunService = game:GetService("RunService")
+const Players = game:GetService("Players")
+const StarterGui = game:GetService("StarterGui")
+const RunService = game:GetService("RunService")
 
-local LocalPlayer = Players.LocalPlayer
-local Camera = workspace.CurrentCamera
+const LocalPlayer = Players.LocalPlayer
+const CurrentCamera = workspace.CurrentCamera
 
-local Animations = {
+const Animations = {
 	[9391468976] = {
 		TimePosition = 6.7,
 		AnimationId = "rbxassetid://108081843941348",
@@ -17,7 +17,7 @@ local Animations = {
 	},
 }
 
-local AnimationConfiguration = Animations[game.PlaceId]
+const AnimationConfiguration = Animations[game.PlaceId]
 
 if not AnimationConfiguration then
 	StarterGui:SetCore("SendNotification", {
@@ -31,60 +31,44 @@ if not AnimationConfiguration then
 	return
 end
 
-local Animation = Instance.new("Animation")
+const Animation = Instance.new("Animation")
 Animation.AnimationId = AnimationConfiguration.AnimationId
 
---------------------------------------------------
--- Character / animation / physics
---------------------------------------------------
-
 RunService.PreSimulation:Connect(function()
-	local Character = LocalPlayer.Character
+	const Character = LocalPlayer.Character
 
 	if not Character then
 		return
 	end
 
-	local Humanoid = Character:FindFirstChildOfClass("Humanoid")
-	local HumanoidRootPart = Character:FindFirstChild("HumanoidRootPart")
+	const Humanoid = Character:FindFirstChildOfClass("Humanoid")
 
-	if not Humanoid or not HumanoidRootPart then
+	if not Humanoid then
+		return
+	end
+	
+	const HumanoidRootPart = Humanoid.RootPart
+	
+	if not HumanoidRootPart then
 		return
 	end
 
-	local Animator = Humanoid:FindFirstChildOfClass("Animator")
+	HumanoidRootPart.CanCollide = true
+	HumanoidRootPart.Transparency = 0.5
+	HumanoidRootPart.LocalTransparencyModifier = 0
+
+	for _, Part in Character:QueryDescendants("BasePart") do
+		if Part ~= HumanoidRootPart then
+			Part.CanCollide = false
+			Part.Massless = true
+		end
+	end
+	
+	const Animator = Humanoid:FindFirstChildOfClass("Animator")
 
 	if not Animator then
 		return
 	end
-
-	--------------------------------------------------
-	-- HRP
-	--------------------------------------------------
-
-	HumanoidRootPart.Transparency = 0.5
-	HumanoidRootPart.LocalTransparencyModifier = 0
-	HumanoidRootPart.CanCollide = false
-	HumanoidRootPart.Massless = false
-	HumanoidRootPart.RootPriority = 127
-
-	--------------------------------------------------
-	-- All other character parts
-	--------------------------------------------------
-
-	for _, Part in Character:GetDescendants() do
-		if Part:IsA("BasePart") then
-			Part.CanCollide = false
-
-			if Part ~= HumanoidRootPart then
-				Part.Massless = true
-			end
-		end
-	end
-
-	--------------------------------------------------
-	-- Stop every other animation and find ours
-	--------------------------------------------------
 
 	local AnimationTrack
 
@@ -96,66 +80,38 @@ RunService.PreSimulation:Connect(function()
 		end
 	end
 
-	--------------------------------------------------
-	-- Start our animation if necessary
-	--------------------------------------------------
-
 	if not AnimationTrack then
 		AnimationTrack = Animator:LoadAnimation(Animation)
-		AnimationTrack.Priority = Enum.AnimationPriority.Action4
-		AnimationTrack.Looped = true
-		AnimationTrack:Play(0)
 	end
-
-	--------------------------------------------------
-	-- Keep it permanently frozen at the chosen frame
-	--------------------------------------------------
 
 	AnimationTrack.Priority = Enum.AnimationPriority.Action4
 	AnimationTrack.TimePosition = AnimationConfiguration.TimePosition
+	AnimationTrack.Looped = true
 	AnimationTrack:AdjustSpeed(0)
+	
+	if not AnimationTrack.IsPlaying then
+	    AnimationTrack:Play()
+	end
 end)
-
---------------------------------------------------
--- Camera
---
--- This is intentionally NOT in PreSimulation.
---
--- Some games change Humanoid.CameraOffset during
--- PreSimulation to make the camera follow the head.
--- We overwrite that after simulation but before
--- Roblox's normal camera update.
---------------------------------------------------
 
 RunService:BindToRenderStep(
 	"ForceHRPCamera",
 	Enum.RenderPriority.Camera.Value - 1,
 	function()
-		local Character = LocalPlayer.Character
+		const Character = LocalPlayer.Character
 
 		if not Character then
 			return
 		end
 
-		local Humanoid = Character:FindFirstChildOfClass("Humanoid")
-		local HumanoidRootPart = Character:FindFirstChild("HumanoidRootPart")
+		const Humanoid = Character:FindFirstChildOfClass("Humanoid")
 
-		if not Humanoid or not HumanoidRootPart then
+		if not Humanoid then
 			return
 		end
 
-		--------------------------------------------------
-		-- Keep normal Roblox camera controls.
-		--------------------------------------------------
-
-		Camera.CameraType = Enum.CameraType.Custom
-		Camera.CameraSubject = Humanoid
-
-		--------------------------------------------------
-		-- Humanoid camera uses the HRP as its base.
-		-- Zero offset cancels the game's head/torso
-		-- camera displacement.
-		--------------------------------------------------
+		CurrentCamera.CameraType = Enum.CameraType.Custom
+		CurrentCamera.CameraSubject = Humanoid
 
 		Humanoid.CameraOffset = Vector3.zero
 	end
