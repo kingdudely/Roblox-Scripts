@@ -9,12 +9,16 @@ local Controls = require(Player.PlayerScripts:WaitForChild("PlayerModule")):GetC
 local Settings = {
 	Flying = false,
 	Fast = false,
+	Smooth = false,
 
 	SlowSpeed = 40,
 	FastSpeed = 120,
 
+	Responsiveness = 15,
+	MaxAngularVelocity = 30,
+
 	KeybindsEnabled = true,
-	FlyKey = Enum.KeyCode.F,
+	FlyKey = Enum.KeyCode.E,
 	SpeedKey = Enum.KeyCode.LeftControl,
 }
 
@@ -24,8 +28,11 @@ local Velocity
 local Orientation
 local Humanoid
 
+local OriginalAutoRotate
+local OriginalPlatformStand
+local OriginalEvaluateStateMachine
+
 local WaitingFor
-local Updating = false
 
 -- UI helpers
 
@@ -178,8 +185,11 @@ FlyButton.LayoutOrder = 1
 local SpeedButton = MakeButton(Window, "Mode: SLOW")
 SpeedButton.LayoutOrder = 2
 
+local SmoothButton = MakeButton(Window, "Smooth: OFF")
+SmoothButton.LayoutOrder = 3
+
 local SettingsLabel = MakeLabel(Window, "SPEED SETTINGS")
-SettingsLabel.LayoutOrder = 3
+SettingsLabel.LayoutOrder = 4
 
 MakeInputRow(Window, "Slow speed", Settings.SlowSpeed, function(value)
 	if value then
@@ -187,7 +197,7 @@ MakeInputRow(Window, "Slow speed", Settings.SlowSpeed, function(value)
 		return value
 	end
 	return Settings.SlowSpeed
-end).LayoutOrder = 4
+end).LayoutOrder = 5
 
 MakeInputRow(Window, "Fast speed", Settings.FastSpeed, function(value)
 	if value then
@@ -195,21 +205,36 @@ MakeInputRow(Window, "Fast speed", Settings.FastSpeed, function(value)
 		return value
 	end
 	return Settings.FastSpeed
-end).LayoutOrder = 5
+end).LayoutOrder = 6
 
 local KeybindLabel = MakeLabel(Window, "KEYBINDS")
-KeybindLabel.LayoutOrder = 6
+KeybindLabel.LayoutOrder = 7
 
 local KeybindToggle = MakeButton(Window, "Keybinds: ON")
-KeybindToggle.LayoutOrder = 7
+KeybindToggle.LayoutOrder = 8
 
-local FlyKeyButton = MakeButton(Window, "Fly key: F")
-FlyKeyButton.LayoutOrder = 8
+local FlyKeyButton = MakeButton(Window, "Fly key: E")
+FlyKeyButton.LayoutOrder = 9
 
 local SpeedKeyButton = MakeButton(Window, "Speed key: LeftControl")
-SpeedKeyButton.LayoutOrder = 9
+SpeedKeyButton.LayoutOrder = 10
 
--- Flight logic
+-- UI updates
+
+local function UpdateUI()
+	FlyButton.Text = Settings.Flying and "Fly: ON" or "Fly: OFF"
+	SpeedButton.Text = Settings.Fast and "Mode: FAST" or "Mode: SLOW"
+	SmoothButton.Text = Settings.Smooth and "Smooth: ON" or "Smooth: OFF"
+
+	KeybindToggle.Text = Settings.KeybindsEnabled and "Keybinds: ON" or "Keybinds: OFF"
+	FlyKeyButton.Text = "Fly key: " .. Settings.FlyKey.Name
+	SpeedKeyButton.Text = "Speed key: " .. Settings.SpeedKey.Name
+
+	FlyKeyButton.Visible = Settings.KeybindsEnabled
+	SpeedKeyButton.Visible = Settings.KeybindsEnabled
+end
+
+-- Flight cleanup
 
 local function StopFlying()
 	Settings.Flying = false
@@ -219,26 +244,30 @@ local function StopFlying()
 		Connection = nil
 	end
 
-	if Velocity then
-		Velocity:Destroy()
-		Velocity = nil
+	for _, object in {Velocity, Orientation, Attachment} do
+		if object then
+			object:Destroy()
+		end
 	end
 
-	if Orientation then
-		Orientation:Destroy()
-		Orientation = nil
-	end
-
-	if Attachment then
-		Attachment:Destroy()
-		Attachment = nil
-	end
+	Velocity = nil
+	Orientation = nil
+	Attachment = nil
 
 	if Humanoid then
-		Humanoid.PlatformStand = false
+		Humanoid.EvaluateStateMachine = OriginalEvaluateStateMachine
+		Humanoid.AutoRotate = OriginalAutoRotate
+		Humanoid.PlatformStand = OriginalPlatformStand
+
 		Humanoid = nil
 	end
+
+	OriginalEvaluateStateMachine = nil
+	OriginalAutoRotate = nil
+	OriginalPlatformStand = nil
 end
+
+-- Flight initialization
 
 local function StartFlying()
 	local Character = Player.Character
@@ -251,13 +280,15 @@ local function StartFlying()
 		return
 	end
 
-	local CurrentHumanoid = Character:FindFirstChildOfClass("Humanoid")
+	Humanoid = Character:FindFirstChildOfClass("Humanoid")
 
-	Humanoid = CurrentHumanoid
-
-	-- Don't require a living Humanoid.
 	if Humanoid then
-		Humanoid.PlatformStand = true
+		OriginalAutoRotate = Humanoid.AutoRotate
+		OriginalPlatformStand = Humanoid.PlatformStand
+		OriginalEvaluateStateMachine = Humanoid.EvaluateStateMachine
+
+		Humanoid.EvaluateStateMachine = false
+		Humanoid.AutoRotate = false
 	end
 
 	Attachment = Instance.new("Attachment")
@@ -266,20 +297,23 @@ local function StartFlying()
 	Velocity = Instance.new("LinearVelocity")
 	Velocity.Attachment0 = Attachment
 	Velocity.RelativeTo = Enum.ActuatorRelativeTo.World
-	Velocity.MaxForce = math.huge
+	Velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	Velocity.ForceLimitsEnabled = false
 	Velocity.VectorVelocity = Vector3.zero
 	Velocity.Parent = Root
 
 	Orientation = Instance.new("AlignOrientation")
 	Orientation.Attachment0 = Attachment
 	Orientation.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	Orientation.RigidityEnabled = not Settings.Smooth
 	Orientation.MaxTorque = math.huge
-	Orientation.Responsiveness = 15
+	Orientation.Responsiveness = Settings.Responsiveness
+	Orientation.MaxAngularVelocity = Settings.MaxAngularVelocity
 	Orientation.Parent = Root
 
 	Settings.Flying = true
 
-	Connection = RunService.Heartbeat:Connect(function()
+	Connection = RunService.PreSimulation:Connect(function()
 		if not Root.Parent or not Character.Parent then
 			StopFlying()
 			UpdateUI()
@@ -300,17 +334,7 @@ local function StartFlying()
 	end)
 end
 
-function UpdateUI()
-	FlyButton.Text = Settings.Flying and "Fly: ON" or "Fly: OFF"
-	SpeedButton.Text = Settings.Fast and "Mode: FAST" or "Mode: SLOW"
-
-	KeybindToggle.Text = Settings.KeybindsEnabled and "Keybinds: ON" or "Keybinds: OFF"
-	FlyKeyButton.Text = "Fly key: " .. Settings.FlyKey.Name
-	SpeedKeyButton.Text = "Speed key: " .. Settings.SpeedKey.Name
-
-	FlyKeyButton.Visible = Settings.KeybindsEnabled
-	SpeedKeyButton.Visible = Settings.KeybindsEnabled
-end
+-- Toggles
 
 local function ToggleFly()
 	if Settings.Flying then
@@ -327,10 +351,21 @@ local function ToggleSpeed()
 	UpdateUI()
 end
 
+local function ToggleSmooth()
+	Settings.Smooth = not Settings.Smooth
+
+	if Orientation then
+		Orientation.RigidityEnabled = not Settings.Smooth
+	end
+
+	UpdateUI()
+end
+
 -- Button events
 
 FlyButton.Activated:Connect(ToggleFly)
 SpeedButton.Activated:Connect(ToggleSpeed)
+SmoothButton.Activated:Connect(ToggleSmooth)
 
 KeybindToggle.Activated:Connect(function()
 	Settings.KeybindsEnabled = not Settings.KeybindsEnabled
@@ -351,6 +386,8 @@ SpeedKeyButton.Activated:Connect(function()
 		SpeedKeyButton.Text = "Press a key..."
 	end
 end)
+
+-- Input handling
 
 UIS.InputBegan:Connect(function(Input, Processed)
 	if Processed or UIS:GetFocusedTextBox() then
@@ -384,10 +421,14 @@ UIS.InputBegan:Connect(function(Input, Processed)
 	end
 end)
 
+-- Character handling
+
 Player.CharacterAdded:Connect(function()
 	StopFlying()
 	UpdateUI()
 end)
+
+Player.CharacterRemoving:Connect(StopFlying)
 
 GUI.Destroying:Connect(StopFlying)
 
