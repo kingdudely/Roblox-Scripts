@@ -26,6 +26,7 @@ local Connection
 local Attachment
 local Velocity
 local Orientation
+
 local Humanoid
 local Root
 local Character
@@ -33,7 +34,6 @@ local Character
 local OriginalAutoRotate
 local OriginalPlatformStand
 local OriginalEvaluateStateMachine
-local OriginalHumanoidState
 
 local WaitingFor
 
@@ -199,6 +199,7 @@ MakeInputRow(Window, "Slow speed", Settings.SlowSpeed, function(Value)
 		Settings.SlowSpeed = Value
 		return Value
 	end
+
 	return Settings.SlowSpeed
 end).LayoutOrder = 5
 
@@ -207,6 +208,7 @@ MakeInputRow(Window, "Fast speed", Settings.FastSpeed, function(Value)
 		Settings.FastSpeed = Value
 		return Value
 	end
+
 	return Settings.FastSpeed
 end).LayoutOrder = 6
 
@@ -230,6 +232,7 @@ local function UpdateUI()
 	SmoothButton.Text = Settings.Smooth and "Smooth: ON" or "Smooth: OFF"
 
 	KeybindToggle.Text = Settings.KeybindsEnabled and "Keybinds: ON" or "Keybinds: OFF"
+
 	FlyKeyButton.Text = "Fly key: " .. Settings.FlyKey.Name
 	SpeedKeyButton.Text = "Speed key: " .. Settings.SpeedKey.Name
 
@@ -257,40 +260,26 @@ local function StopFlying()
 	Orientation = nil
 	Attachment = nil
 
-	if Humanoid then
-		local CurrentHumanoid = Humanoid
-		local CurrentRoot = Root
+	if Root and Root.Parent then
+		Root.AssemblyLinearVelocity = Vector3.zero
+		Root.AssemblyAngularVelocity = Vector3.zero
+	end
 
-		-- Restore original Humanoid settings.
+	if Humanoid and Humanoid.Parent then
+		-- Restore original Humanoid properties.
 
-		CurrentHumanoid.EvaluateStateMachine = OriginalEvaluateStateMachine
-		CurrentHumanoid.AutoRotate = OriginalAutoRotate
-		CurrentHumanoid.PlatformStand = OriginalPlatformStand
-
-		-- Clear residual flight momentum.
-
-		if CurrentRoot and CurrentRoot.Parent then
-			CurrentRoot.AssemblyLinearVelocity = Vector3.zero
-			CurrentRoot.AssemblyAngularVelocity = Vector3.zero
-		end
-
-		-- Restore normal character movement.
-
-		if CurrentHumanoid.Health > 0
-			and CurrentHumanoid:GetState() == Enum.HumanoidStateType.Physics then
-
-			CurrentHumanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-		end
+		Humanoid.PlatformStand = OriginalPlatformStand
+		Humanoid.AutoRotate = OriginalAutoRotate
+		Humanoid.EvaluateStateMachine = OriginalEvaluateStateMachine
 	end
 
 	Humanoid = nil
 	Root = nil
 	Character = nil
 
-	OriginalEvaluateStateMachine = nil
 	OriginalAutoRotate = nil
 	OriginalPlatformStand = nil
-	OriginalHumanoidState = nil
+	OriginalEvaluateStateMachine = nil
 end
 
 -- Flight initialization
@@ -301,6 +290,7 @@ local function StartFlying()
 	end
 
 	local NewCharacter = Player.Character
+
 	if not NewCharacter then
 		return
 	end
@@ -308,7 +298,7 @@ local function StartFlying()
 	local NewRoot = NewCharacter:FindFirstChild("HumanoidRootPart")
 	local NewHumanoid = NewCharacter:FindFirstChildOfClass("Humanoid")
 
-	if not NewRoot or not NewHumanoid or NewHumanoid.Health <= 0 then
+	if not NewRoot then
 		return
 	end
 
@@ -316,28 +306,27 @@ local function StartFlying()
 	Root = NewRoot
 	Humanoid = NewHumanoid
 
-	-- Save original state.
+	-- Save original Humanoid properties.
 
-	OriginalAutoRotate = Humanoid.AutoRotate
-	OriginalPlatformStand = Humanoid.PlatformStand
-	OriginalEvaluateStateMachine = Humanoid.EvaluateStateMachine
-	OriginalHumanoidState = Humanoid:GetState()
+	if Humanoid then
+		OriginalAutoRotate = Humanoid.AutoRotate
+		OriginalPlatformStand = Humanoid.PlatformStand
+		OriginalEvaluateStateMachine = Humanoid.EvaluateStateMachine
 
-	-- Disable normal Humanoid physics control.
+		-- Apply flight settings, regardless of health.
 
-	Humanoid.EvaluateStateMachine = false
-	Humanoid.AutoRotate = false
-	Humanoid.PlatformStand = false
+		Humanoid.EvaluateStateMachine = false
+		Humanoid.AutoRotate = false
+		Humanoid.PlatformStand = true
+	end
 
-	Humanoid:ChangeState(Enum.HumanoidStateType.Physics)
-
-	-- Create flight attachment.
+	-- Attachment
 
 	Attachment = Instance.new("Attachment")
 	Attachment.Name = "FlightAttachment"
 	Attachment.Parent = Root
 
-	-- Linear velocity.
+	-- Linear velocity
 
 	Velocity = Instance.new("LinearVelocity")
 	Velocity.Name = "FlightVelocity"
@@ -348,7 +337,7 @@ local function StartFlying()
 	Velocity.VectorVelocity = Vector3.zero
 	Velocity.Parent = Root
 
-	-- Orientation.
+	-- Orientation
 
 	Orientation = Instance.new("AlignOrientation")
 	Orientation.Name = "FlightOrientation"
@@ -374,8 +363,7 @@ local function StartFlying()
 		if Player.Character ~= ActiveCharacter
 			or not ActiveCharacter.Parent
 			or not ActiveRoot.Parent
-			or not ActiveHumanoid.Parent
-			or ActiveHumanoid.Health <= 0 then
+			or (ActiveHumanoid and not ActiveHumanoid.Parent) then
 
 			StopFlying()
 			UpdateUI()
@@ -383,6 +371,7 @@ local function StartFlying()
 		end
 
 		local Camera = workspace.CurrentCamera
+
 		if not Camera then
 			return
 		end
@@ -490,7 +479,9 @@ Player.CharacterAdded:Connect(function()
 	UpdateUI()
 end)
 
-Player.CharacterRemoving:Connect(StopFlying)
+Player.CharacterRemoving:Connect(function()
+	StopFlying()
+end)
 
 GUI.Destroying:Connect(StopFlying)
 
