@@ -27,106 +27,109 @@ local Attachment
 local Velocity
 local Orientation
 local Humanoid
+local Root
+local Character
 
 local OriginalAutoRotate
 local OriginalPlatformStand
 local OriginalEvaluateStateMachine
+local OriginalHumanoidState
 
 local WaitingFor
 
 -- UI helpers
 
-local function Create(class, properties, parent)
-	local object = Instance.new(class)
+local function Create(Class, Properties, Parent)
+	local Object = Instance.new(Class)
 
-	for property, value in properties do
-		object[property] = value
+	for Property, Value in Properties do
+		Object[Property] = Value
 	end
 
-	object.Parent = parent
-	return object
+	Object.Parent = Parent
+	return Object
 end
 
-local function Round(object, radius)
+local function Round(Object, Radius)
 	Create("UICorner", {
-		CornerRadius = UDim.new(0, radius or 8),
-	}, object)
+		CornerRadius = UDim.new(0, Radius or 8),
+	}, Object)
 end
 
-local function Style(object)
-	object.BackgroundColor3 = Color3.fromRGB(35, 35, 43)
-	object.TextColor3 = Color3.fromRGB(240, 240, 245)
-	object.Font = Enum.Font.Gotham
-	object.TextSize = 13
-	Round(object)
+local function Style(Object)
+	Object.BackgroundColor3 = Color3.fromRGB(35, 35, 43)
+	Object.TextColor3 = Color3.fromRGB(240, 240, 245)
+	Object.Font = Enum.Font.Gotham
+	Object.TextSize = 13
+	Round(Object)
 end
 
-local function MakeButton(parent, text)
-	local button = Create("TextButton", {
+local function MakeButton(Parent, Text)
+	local Button = Create("TextButton", {
 		Size = UDim2.new(1, 0, 0, 34),
-		Text = text,
+		Text = Text,
 		AutoButtonColor = true,
-	}, parent)
+	}, Parent)
 
-	Style(button)
-	return button
+	Style(Button)
+	return Button
 end
 
-local function MakeLabel(parent, text)
+local function MakeLabel(Parent, Text)
 	return Create("TextLabel", {
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 22),
-		Text = text,
+		Text = Text,
 		TextColor3 = Color3.fromRGB(170, 170, 185),
 		Font = Enum.Font.GothamMedium,
 		TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Left,
-	}, parent)
+	}, Parent)
 end
 
-local function MakeInputRow(parent, labelText, initialValue, callback)
-	local row = Create("Frame", {
+local function MakeInputRow(Parent, LabelText, InitialValue, Callback)
+	local Row = Create("Frame", {
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 32),
-	}, parent)
+	}, Parent)
 
 	Create("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
 		VerticalAlignment = Enum.VerticalAlignment.Center,
 		Padding = UDim.new(0, 8),
-	}, row)
+	}, Row)
 
 	Create("TextLabel", {
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, -88, 1, 0),
-		Text = labelText,
+		Text = LabelText,
 		TextColor3 = Color3.fromRGB(220, 220, 230),
 		Font = Enum.Font.Gotham,
 		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left,
-	}, row)
+	}, Row)
 
-	local input = Create("TextBox", {
+	local Input = Create("TextBox", {
 		Size = UDim2.fromOffset(80, 30),
-		Text = tostring(initialValue),
+		Text = tostring(InitialValue),
 		PlaceholderText = "Speed",
 		ClearTextOnFocus = false,
-	}, row)
+	}, Row)
 
-	Style(input)
+	Style(Input)
 
-	input.FocusLost:Connect(function()
-		local value = tonumber(input.Text)
+	Input.FocusLost:Connect(function()
+		local Value = tonumber(Input.Text)
 
-		if value then
-			value = math.clamp(math.floor(value), 1, 1000)
-			callback(value)
+		if Value then
+			Value = math.clamp(math.floor(Value), 1, 1000)
+			Callback(Value)
 		end
 
-		input.Text = tostring(callback())
+		Input.Text = tostring(Callback())
 	end)
 
-	return input
+	return Input
 end
 
 -- GUI
@@ -191,18 +194,18 @@ SmoothButton.LayoutOrder = 3
 local SettingsLabel = MakeLabel(Window, "SPEED SETTINGS")
 SettingsLabel.LayoutOrder = 4
 
-MakeInputRow(Window, "Slow speed", Settings.SlowSpeed, function(value)
-	if value then
-		Settings.SlowSpeed = value
-		return value
+MakeInputRow(Window, "Slow speed", Settings.SlowSpeed, function(Value)
+	if Value then
+		Settings.SlowSpeed = Value
+		return Value
 	end
 	return Settings.SlowSpeed
 end).LayoutOrder = 5
 
-MakeInputRow(Window, "Fast speed", Settings.FastSpeed, function(value)
-	if value then
-		Settings.FastSpeed = value
-		return value
+MakeInputRow(Window, "Fast speed", Settings.FastSpeed, function(Value)
+	if Value then
+		Settings.FastSpeed = Value
+		return Value
 	end
 	return Settings.FastSpeed
 end).LayoutOrder = 6
@@ -244,9 +247,9 @@ local function StopFlying()
 		Connection = nil
 	end
 
-	for _, object in {Velocity, Orientation, Attachment} do
-		if object then
-			object:Destroy()
+	for _, Object in {Velocity, Orientation, Attachment} do
+		if Object then
+			Object:Destroy()
 		end
 	end
 
@@ -255,46 +258,89 @@ local function StopFlying()
 	Attachment = nil
 
 	if Humanoid then
-		Humanoid.EvaluateStateMachine = OriginalEvaluateStateMachine
-		Humanoid.AutoRotate = OriginalAutoRotate
-		Humanoid.PlatformStand = OriginalPlatformStand
+		local CurrentHumanoid = Humanoid
+		local CurrentRoot = Root
 
-		Humanoid = nil
+		-- Restore original Humanoid settings.
+
+		CurrentHumanoid.EvaluateStateMachine = OriginalEvaluateStateMachine
+		CurrentHumanoid.AutoRotate = OriginalAutoRotate
+		CurrentHumanoid.PlatformStand = OriginalPlatformStand
+
+		-- Clear residual flight momentum.
+
+		if CurrentRoot and CurrentRoot.Parent then
+			CurrentRoot.AssemblyLinearVelocity = Vector3.zero
+			CurrentRoot.AssemblyAngularVelocity = Vector3.zero
+		end
+
+		-- Restore normal character movement.
+
+		if CurrentHumanoid.Health > 0
+			and CurrentHumanoid:GetState() == Enum.HumanoidStateType.Physics then
+
+			CurrentHumanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
 	end
+
+	Humanoid = nil
+	Root = nil
+	Character = nil
 
 	OriginalEvaluateStateMachine = nil
 	OriginalAutoRotate = nil
 	OriginalPlatformStand = nil
+	OriginalHumanoidState = nil
 end
 
 -- Flight initialization
 
 local function StartFlying()
-	local Character = Player.Character
-	if not Character then
+	if Settings.Flying then
 		return
 	end
 
-	local Root = Character:FindFirstChild("HumanoidRootPart")
-	if not Root then
+	local NewCharacter = Player.Character
+	if not NewCharacter then
 		return
 	end
 
-	Humanoid = Character:FindFirstChildOfClass("Humanoid")
+	local NewRoot = NewCharacter:FindFirstChild("HumanoidRootPart")
+	local NewHumanoid = NewCharacter:FindFirstChildOfClass("Humanoid")
 
-	if Humanoid then
-		OriginalAutoRotate = Humanoid.AutoRotate
-		OriginalPlatformStand = Humanoid.PlatformStand
-		OriginalEvaluateStateMachine = Humanoid.EvaluateStateMachine
-
-		Humanoid.EvaluateStateMachine = false
-		Humanoid.AutoRotate = false
+	if not NewRoot or not NewHumanoid or NewHumanoid.Health <= 0 then
+		return
 	end
+
+	Character = NewCharacter
+	Root = NewRoot
+	Humanoid = NewHumanoid
+
+	-- Save original state.
+
+	OriginalAutoRotate = Humanoid.AutoRotate
+	OriginalPlatformStand = Humanoid.PlatformStand
+	OriginalEvaluateStateMachine = Humanoid.EvaluateStateMachine
+	OriginalHumanoidState = Humanoid:GetState()
+
+	-- Disable normal Humanoid physics control.
+
+	Humanoid.EvaluateStateMachine = false
+	Humanoid.AutoRotate = false
+	Humanoid.PlatformStand = false
+
+	Humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+
+	-- Create flight attachment.
 
 	Attachment = Instance.new("Attachment")
+	Attachment.Name = "FlightAttachment"
 	Attachment.Parent = Root
 
+	-- Linear velocity.
+
 	Velocity = Instance.new("LinearVelocity")
+	Velocity.Name = "FlightVelocity"
 	Velocity.Attachment0 = Attachment
 	Velocity.RelativeTo = Enum.ActuatorRelativeTo.World
 	Velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
@@ -302,7 +348,10 @@ local function StartFlying()
 	Velocity.VectorVelocity = Vector3.zero
 	Velocity.Parent = Root
 
+	-- Orientation.
+
 	Orientation = Instance.new("AlignOrientation")
+	Orientation.Name = "FlightOrientation"
 	Orientation.Attachment0 = Attachment
 	Orientation.Mode = Enum.OrientationAlignmentMode.OneAttachment
 	Orientation.RigidityEnabled = not Settings.Smooth
@@ -313,8 +362,21 @@ local function StartFlying()
 
 	Settings.Flying = true
 
+	local ActiveCharacter = Character
+	local ActiveRoot = Root
+	local ActiveHumanoid = Humanoid
+
 	Connection = RunService.PreSimulation:Connect(function()
-		if not Root.Parent or not Character.Parent then
+		if not Settings.Flying then
+			return
+		end
+
+		if Player.Character ~= ActiveCharacter
+			or not ActiveCharacter.Parent
+			or not ActiveRoot.Parent
+			or not ActiveHumanoid.Parent
+			or ActiveHumanoid.Health <= 0 then
+
 			StopFlying()
 			UpdateUI()
 			return
