@@ -11,7 +11,7 @@ local Settings = {
 	Fast = false,
 	Smooth = false,
 
-	SlowSpeed = 100,
+	SlowSpeed = 75,
 	FastSpeed = 275,
 
 	Responsiveness = 15,
